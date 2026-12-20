@@ -1,0 +1,16 @@
+# Kaggle T4 x2: the user simulator is served on GPU 0 (port 8001), the agent under test on GPU 1 (port 8000).
+# Copy and change the agent model / precision for each cell of the model study.
+name: t4-AGENT-PRECISION
+domain: banking_knowledge
+retrieval_config: bm25
+num_tasks: 40
+num_trials: 1
+max_concurrency: 8
+agent:
+  model: hosted_vllm/AGENT_MODEL_ID
+  api_base: http://localhost:8000/v1
+user:
+  model: hosted_vllm/USER_MODEL_ID
+  api_base: http://localhost:8001/v1
+  temperature: 0.7
+serving: {engine: vllm, precision: fp16, gpu: t4, gpu_price_per_hour: 0.0}

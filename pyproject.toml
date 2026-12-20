@@ -1,0 +1,31 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "agentlab"
+version = "0.1.0"
+description = "Measure customer-support AI agents on tau3-bench across models, precisions, engines and GPUs"
+requires-python = ">=3.12"
+dependencies = ["pyyaml", "matplotlib"]
+
+[project.optional-dependencies]
+bench = ["tau2 @ git+https://github.com/sierra-research/tau2-bench", "audioop-lts; python_version >= '3.13'"]
+dev = ["pytest", "ruff"]
+
+[tool.hatch.metadata]
+allow-direct-references = true
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/agentlab"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+
+[tool.ruff]
+line-length = 120
+target-version = "py312"
+extend-exclude = ["notebooks"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "RUF"]

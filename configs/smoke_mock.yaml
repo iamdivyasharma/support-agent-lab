@@ -1,0 +1,13 @@
+# Runs anywhere in seconds with fake model replies: checks the pipeline, not a model.
+name: smoke-mock
+domain: mock
+num_tasks: 2
+num_trials: 2
+max_concurrency: 2
+agent:
+  model: openai/fake-agent
+  extra: {mock_response: "I can help with that."}
+user:
+  model: openai/fake-user
+  extra: {mock_response: "Thanks, that is all. ###STOP###"}
+serving: {engine: mock, precision: none, gpu: none}

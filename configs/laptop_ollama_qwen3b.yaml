@@ -1,0 +1,15 @@
+# Development on a laptop GPU with Ollama. A 3B user simulator is weak: use for smoke runs only.
+name: laptop-qwen2.5-3b-q4
+domain: banking_knowledge
+retrieval_config: bm25
+num_tasks: 5
+num_trials: 1
+max_concurrency: 1
+agent:
+  model: ollama_chat/qwen2.5:3b-instruct-q4_K_M
+  api_base: http://localhost:11434
+user:
+  model: ollama_chat/qwen2.5:3b-instruct-q4_K_M
+  api_base: http://localhost:11434
+  temperature: 0.7
+serving: {engine: ollama, precision: gguf-q4_K_M, gpu: rtx3050-laptop, gpu_price_per_hour: 0}
