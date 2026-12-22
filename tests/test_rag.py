@@ -81,3 +81,27 @@ def test_catalog_and_strategies():
     assert interleave(["a", "b"], ["b", "c"], k=5) == ["a", "b", "c"]
     assert rrf([["a", "b"], ["b", "c"]], 3)[0] == "b"
     assert need_sentences("I am Sam. You want a card with no annual fee. Thanks.") == ["You want a card with no annual fee."]
+
+
+def test_search_loop_with_a_scripted_llm():
+    from agentlab.rag.search_loop import SearchEnv, parse_action, run_loop
+    from agentlab.rag.strategies import Catalog
+
+    docs = [Doc("doc_credit_cards_gold_rewards_card_001", "Gold Rewards Card", "3% cash back, no annual fee"),
+            Doc("doc_credit_cards_silver_rewards_card_001", "Silver Rewards Card", "2% cash back"),
+            Doc("doc_savings_accounts_gold_account_001", "Gold Savings", "interest")]
+    env = SearchEnv(docs, BM25(docs), Catalog(docs), budget=10_000)
+    script = iter([['{"action": "search", "query": "cash back card no annual fee"}'],
+                   ['{"action": "list_products", "category": "credit_cards"}'],
+                   ['{"action": "read", "ids": ["doc_credit_cards_gold_rewards_card_001", "doc_credit_cards_silver_rewards_card_001", "nope"]}'],
+                   ['not json'], ['{"action": "done"}']])
+    seen = []
+
+    def fake(convs):
+        seen.append(convs[0][-1]["content"])
+        return next(script)
+
+    ep = run_loop(env, {"t1": "Wants a cash back card."}, fake, max_steps=8)[0]
+    assert ep.done and ep.read == ["doc_credit_cards_gold_rewards_card_001", "doc_credit_cards_silver_rewards_card_001"]
+    assert "Gold Rewards Card" in seen[1] and "Products in credit_cards" in seen[2] and "Invalid action" in seen[4]
+    assert parse_action('Sure! {"action": "done"} ok') == {"action": "done"}
