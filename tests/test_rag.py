@@ -65,3 +65,19 @@ def test_request_only_keeps_the_need():
 
     t = "Your character is Sarah, a consultant who loves travel. You're looking for a card with no annual fee."
     assert request_only(t) == "You're looking for a card with no annual fee."
+
+
+def test_catalog_and_strategies():
+    from agentlab.rag.strategies import Catalog, interleave, need_sentences, parse_id, rrf
+
+    assert parse_id("doc_credit_cards_gold_rewards_card_003") == ("credit_cards", "gold_rewards_card", 3)
+    assert parse_id("doc_business_credit_cards_business_gold_rewards_card_001")[0] == "business_credit_cards"
+    docs = [Doc("doc_credit_cards_gold_rewards_card_002", "Gold fees", ""), Doc("doc_credit_cards_gold_rewards_card_001", "Gold", ""),
+            Doc("doc_credit_cards_silver_rewards_card_001", "Silver", ""), Doc("doc_savings_accounts_gold_account_001", "Sav", "")]
+    cat = Catalog(docs)
+    assert sorted(cat.overviews("credit_cards")) == ["doc_credit_cards_gold_rewards_card_001", "doc_credit_cards_silver_rewards_card_001"]
+    assert cat.category_of(["doc_credit_cards_gold_rewards_card_002", "doc_savings_accounts_gold_account_001",
+                            "doc_credit_cards_silver_rewards_card_001"]) == "credit_cards"
+    assert interleave(["a", "b"], ["b", "c"], k=5) == ["a", "b", "c"]
+    assert rrf([["a", "b"], ["b", "c"]], 3)[0] == "b"
+    assert need_sentences("I am Sam. You want a card with no annual fee. Thanks.") == ["You want a card with no annual fee."]
