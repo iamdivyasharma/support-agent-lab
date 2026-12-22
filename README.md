@@ -22,6 +22,14 @@ correct outcome.
 | vLLM vs TensorRT-LLM, FP8 on an Ada GPU | Week 3 |
 | Adversarial scenarios, CI gate, small/large router | Week 4 |
 
+## Retrieval (RAG) evaluation
+
+The agent answers from 698 policy documents, and each of the 97 tasks lists the documents it needs
+(9.8 on average). `scripts/rag_eval.py` uses those lists as labels to compare retrievers (BM25,
+Qwen3-Embedding, hybrid RRF, cross-encoder reranking) and query styles (full situation, request only,
+LLM-rewritten search queries), and measures how many tokens of context it takes before the agent has
+every required policy. Runs on free Colab: `notebooks/colab_rag_eval.ipynb`. Results: _run me_.
+
 ## Results
 
 _Filled in by `python -m agentlab report` as runs complete._
