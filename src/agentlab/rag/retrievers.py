@@ -39,21 +39,25 @@ class BM25:
 
 
 class Dense:
-    def __init__(self, docs: list[Doc], model: str = "Qwen/Qwen3-Embedding-0.6B", batch_size: int = 16,
-                 encoder=None, query_prompt: str | None = "query") -> None:
+    def __init__(self, docs: list[Doc], model: str = "Qwen/Qwen3-Embedding-0.6B", batch_size: int = 4,
+                 encoder=None, query_prompt: str | None = "query", max_seq_length: int = 2048) -> None:
         self.name = "dense:" + model.split("/")[-1]
         self.ids = [d.id for d in docs]
         if encoder is None:
+            import torch
             from sentence_transformers import SentenceTransformer
 
-            encoder = SentenceTransformer(model)
+            # fp16 on GPU halves memory; documents average ~300 tokens (max ~2k), so 2048 truncates nothing material
+            kw = {"model_kwargs": {"torch_dtype": torch.float16}} if torch.cuda.is_available() else {}
+            encoder = SentenceTransformer(model, **kw)
+            encoder.max_seq_length = max_seq_length
         self.encoder = encoder
         self.query_prompt = query_prompt
         t0 = time.perf_counter()
         self.doc_emb = self._encode([d.text for d in docs], batch_size, is_query=False)
         self.index_seconds = time.perf_counter() - t0
 
-    def _encode(self, texts: list[str], batch_size: int = 16, is_query: bool = False) -> np.ndarray:
+    def _encode(self, texts: list[str], batch_size: int = 4, is_query: bool = False) -> np.ndarray:
         kw = {"batch_size": batch_size, "normalize_embeddings": True}
         if is_query and self.query_prompt:
             prompts = getattr(self.encoder, "prompts", None) or {}
@@ -93,10 +97,12 @@ class Reranked:
         self.text = {d.id: d.text for d in docs}
         self.name = f"{first_stage.name}+rerank:{model.split('/')[-1]}"
         if scorer is None:
+            import torch
             from sentence_transformers import CrossEncoder
 
-            ce = CrossEncoder(model, max_length=max_length)
-            scorer = lambda pairs: ce.predict(pairs, batch_size=16)  # noqa: E731
+            kw = {"model_kwargs": {"torch_dtype": torch.float16}} if torch.cuda.is_available() else {}
+            ce = CrossEncoder(model, max_length=max_length, **kw)
+            scorer = lambda pairs: ce.predict(pairs, batch_size=8)  # noqa: E731
         self.scorer = scorer
 
     def rank(self, queries: list[str], k: int) -> list[list[str]]:
