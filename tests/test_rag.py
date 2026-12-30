@@ -94,7 +94,7 @@ def test_search_loop_with_a_scripted_llm():
     script = iter([['{"action": "search", "query": "cash back card no annual fee"}'],
                    ['{"action": "list_products", "category": "credit_cards"}'],
                    ['{"action": "read", "ids": ["doc_credit_cards_gold_rewards_card_001", "doc_credit_cards_silver_rewards_card_001", "nope"]}'],
-                   ['not json'], ['{"action": "done"}']])
+                   ['not json'], ['{"action": "done"}'], ['{"action": "done"}']])
     seen = []
 
     def fake(convs):
@@ -104,4 +104,5 @@ def test_search_loop_with_a_scripted_llm():
     ep = run_loop(env, {"t1": "Wants a cash back card."}, fake, max_steps=8)[0]
     assert ep.done and ep.read == ["doc_credit_cards_gold_rewards_card_001", "doc_credit_cards_silver_rewards_card_001"]
     assert "Gold Rewards Card" in seen[1] and "Products in credit_cards" in seen[2] and "Invalid action" in seen[4]
+    assert "Most cases need" in seen[5]  # v2: one pushback on a done below half the budget, the second done ends it
     assert parse_action('Sure! {"action": "done"} ok') == {"action": "done"}

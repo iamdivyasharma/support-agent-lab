@@ -1,0 +1,20 @@
+{
+  "model": "Qwen/Qwen3-4B-Instruct-2507",
+  "tasks": 97,
+  "budget_tokens": 16000,
+  "max_steps": 16,
+  "recall_of_read_docs": 0.38272627218121885,
+  "all_required_read": 0.05154639175257732,
+  "mean_tokens_read": 3670.9484536082473,
+  "mean_docs_read": 9.31958762886598,
+  "mean_steps": 9.938144329896907,
+  "finished_with_done": 1,
+  "actions": {
+    "list_products": 126,
+    "search": 301,
+    "read": 339,
+    "done": 194,
+    "invalid": 4
+  },
+  "wall_minutes": 43.8738681254
+}

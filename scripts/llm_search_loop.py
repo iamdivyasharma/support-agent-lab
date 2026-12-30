@@ -25,7 +25,7 @@ def main() -> None:
     p.add_argument("--model", default="Qwen/Qwen3-4B-Instruct-2507")
     p.add_argument("--embedder", default="Qwen/Qwen3-Embedding-0.6B")
     p.add_argument("--budget", type=int, default=16_000, help="tokens of policy text the agent may read")
-    p.add_argument("--max-steps", type=int, default=8)
+    p.add_argument("--max-steps", type=int, default=16)
     p.add_argument("--limit", type=int, default=None, help="first N tasks only (quick check)")
     p.add_argument("--out", type=Path, default=Path("results/rag"))
     a = p.parse_args()

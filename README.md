@@ -17,7 +17,10 @@ correct outcome.
 | --- | --- |
 | Experiment runner, GPU sampler, metrics (pass^k, tokens/s, $/conversation), report | Done, tested on real τ³-bench output |
 | Design document | v1 |
-| Baseline on Kaggle T4 x2 (Qwen2.5-7B AWQ) | _run me_ |
+| Retrieval evaluation: 5 retrievers, 97 tasks | Done (Colab T4) |
+| LLM-driven search loop vs dense baseline | Done (Kaggle 2x T4): +0.101 recall with dense backfill |
+| Ablation: which LLM decision carries the gain | Script and notebook ready |
+| Baseline on Kaggle T4 x2 (Qwen2.5-7B AWQ) | Not published |
 | Model study: models x precisions x GPUs | Week 2 |
 | vLLM vs TensorRT-LLM, FP8 on an Ada GPU | Week 3 |
 | Adversarial scenarios, CI gate, small/large router | Week 4 |
@@ -25,7 +28,7 @@ correct outcome.
 ## Retrieval (RAG) evaluation
 
 The agent answers from 698 policy documents, and each of the 97 tasks lists the documents it needs
-(9.8 on average). `scripts/rag_eval.py` uses those lists as labels to compare retrievers (BM25,
+(9.8 on average: the mean length of each task's `required_documents` list in tau2-bench at commit `9daa383`, Dec 18 2026; the τ-Knowledge paper reports 18.6 per task, so it counts differently or used an earlier task set). `scripts/rag_eval.py` uses those lists as labels to compare retrievers (BM25,
 Qwen3-Embedding, hybrid RRF, cross-encoder reranking) and query styles (full situation, request only,
 LLM-rewritten search queries), and measures how many tokens of context it takes before the agent has
 every required policy. Runs on free Colab: `notebooks/colab_rag_eval.ipynb` (T4, fp16 models).
@@ -57,11 +60,46 @@ every required policy. Runs on free Colab: `notebooks/colab_rag_eval.ipynb` (T4,
   8k-token budget 0.41 -> 0.43, all required docs within 16k 13% -> 14%). Splitting the request into one search per
   stated need hurts (0.41 -> 0.32): single sentences lose the context that makes the query specific. So the missing
   coverage is not a ranking problem a cheap rule can fix; the agent has to decide *what* to look up next (fees,
-  eligibility, a specific product) from what it has already read. That is the next experiment: an LLM-driven search
-  loop inside the agent, measured on the same answer key and then on the full benchmark.
+  eligibility, a specific product) from what it has already read. That is the next experiment, below.
 - **Design decision this supports:** dense retrieval as the agent's search tool, multiple targeted searches per
   conversation, and a structured product table for comparison questions, evaluated with all-documents-found, not only
   recall.
+
+### LLM-driven search loop
+
+A small LLM (Qwen3-4B-Instruct-2507) gets the customer's request and three tools (`search`, `list_products`, `read`),
+and decides what to look up and which documents to read, up to the same 16,000-token reading budget
+(`src/agentlab/rag/search_loop.py`, `scripts/llm_search_loop.py`, notebook `notebooks/kaggle_search_loop_vs_baseline.ipynb`).
+It is scored on the documents it read, against the same answer key, and compared per task with the published baseline
+(paired bootstrap for recall, exact McNemar test for all-required-found). Full tables:
+[`results/rag/search_loop_vs_baseline.md`](results/rag/search_loop_vs_baseline.md), traces in `results/rag/search_loop_traces.json`.
+
+| System (97 tasks, 16k-token budget) | Recall of required docs | All required docs | Docs read | Recall gain vs baseline (95% CI) |
+| --- | --- | --- | --- | --- |
+| Baseline: dense single-shot | 0.562 | 13% | 31.9 | - |
+| LLM search loop only | 0.383 | 5% | 9.3 | -0.179 (-0.237 to -0.124) |
+| **LLM search loop, then dense backfill** | **0.663** | **13%** | 33.3 | **+0.101 (+0.069 to +0.132)** |
+
+- **The combination beats the baseline on recall** (+0.101, an 18% relative gain, interval clear of zero): the
+  agent's chosen documents go first, and dense retrieval fills the rest of the budget.
+- **On its own the loop loses**: it chooses well but stops early, reading 3,671 of 16,000 tokens. A first version
+  read 1,522 tokens on a 5-task check; telling the agent its budget, pushing back once on an early `done` and allowing
+  16 steps raised that, but every task still ended with the agent's own `done`.
+- **All-required-found did not move** (13%, 2 wins and 2 losses). The hardest metric still needs other fixes.
+- **Cost:** 43.9 minutes for 97 tasks on Kaggle's 2x T4 (model split across both), about 27 seconds of 4B-model
+  compute per task, against milliseconds for dense retrieval alone.
+- **Open question, being tested:** whether the gain comes from the LLM's reading choices or from simpler parts of
+  what it does (its search queries, or reading product overviews first). `scripts/search_loop_ablation.py` replays
+  the saved traces with each LLM decision removed in turn (notebook `notebooks/kaggle_search_loop_ablation.ipynb`).
+
+### Related work
+
+[τ-Knowledge (Sierra, arXiv 2603.04370)](https://arxiv.org/abs/2603.04370) introduced this banking domain and evaluated
+frontier models end to end with several search methods: the best pass^1 with retrieval was 25.52% (GPT-5.2, terminal
+search) and 39.69% with the required documents given directly; reranking gave no significant gain. Its authors note
+that they assumed unrestricted search, and that a limited search budget may make the retrieval choice matter more.
+This repo works in that setting: small open models, a fixed token budget, and the retrieval layer scored on its own
+with the benchmark's document labels.
 
 ## Results
 

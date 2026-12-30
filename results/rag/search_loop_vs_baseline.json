@@ -1,0 +1,42 @@
+[
+  {
+    "system": "baseline: dense single-shot (published)",
+    "recall_within_16k": 0.5620438012901652,
+    "all_required_within_16k": 0.13402061855670103,
+    "docs_read": 31.876288659793815
+  },
+  {
+    "system": "LLM search loop only",
+    "recall_within_16k": 0.38272627218121885,
+    "all_required_within_16k": 0.05154639175257732,
+    "docs_read": 9.31958762886598,
+    "recall_gain": -0.17931752910894627,
+    "recall_gain_95ci": [
+      -0.23721428626681168,
+      -0.12418076617829814
+    ],
+    "all_found_wins_losses": [
+      0,
+      8
+    ],
+    "mcnemar_p": 0.0078125,
+    "beats_baseline": false
+  },
+  {
+    "system": "LLM search loop + dense backfill",
+    "recall_within_16k": 0.6626666914483884,
+    "all_required_within_16k": 0.13402061855670103,
+    "docs_read": 33.28865979381443,
+    "recall_gain": 0.10062289015822327,
+    "recall_gain_95ci": [
+      0.06868799370953786,
+      0.13245690789447978
+    ],
+    "all_found_wins_losses": [
+      2,
+      2
+    ],
+    "mcnemar_p": 1.0,
+    "beats_baseline": true
+  }
+]
