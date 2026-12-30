@@ -19,7 +19,7 @@ correct outcome.
 | Design document | v1 |
 | Retrieval evaluation: 5 retrievers, 97 tasks | Done (Colab T4) |
 | LLM-driven search loop vs dense baseline | Done (Kaggle 2x T4): +0.101 recall with dense backfill |
-| Ablation: which LLM decision carries the gain | Script and notebook ready |
+| Ablation: which LLM decision carries the gain | Done: the LLM's choice of product categories carries most of it |
 | Baseline on Kaggle T4 x2 (Qwen2.5-7B AWQ) | Not published |
 | Model study: models x precisions x GPUs | Week 2 |
 | vLLM vs TensorRT-LLM, FP8 on an Ada GPU | Week 3 |
@@ -88,9 +88,26 @@ It is scored on the documents it read, against the same answer key, and compared
 - **All-required-found did not move** (13%, 2 wins and 2 losses). The hardest metric still needs other fixes.
 - **Cost:** 43.9 minutes for 97 tasks on Kaggle's 2x T4 (model split across both), about 27 seconds of 4B-model
   compute per task, against milliseconds for dense retrieval alone.
-- **Open question, being tested:** whether the gain comes from the LLM's reading choices or from simpler parts of
-  what it does (its search queries, or reading product overviews first). `scripts/search_loop_ablation.py` replays
-  the saved traces with each LLM decision removed in turn (notebook `notebooks/kaggle_search_loop_ablation.ipynb`).
+- **Where the gain comes from (ablation, [`results/rag/search_loop_ablation.md`](results/rag/search_loop_ablation.md)).**
+  `scripts/search_loop_ablation.py` replays the saved traces with each LLM decision removed in turn, same budget and
+  dense backfill:
+
+  | Read first, then dense backfill | Recall | Gain vs baseline (95% CI) | Gain vs the LLM's reads (95% CI) |
+  | --- | --- | --- | --- |
+  | Nothing (baseline) | 0.562 | - | -0.101 (-0.133 to -0.068) |
+  | Product overviews, category guessed by rules from the dense ranking | 0.584 | +0.022 (-0.005 to +0.054) | -0.078 (-0.112 to -0.045) |
+  | Top results of the LLM's own search queries | 0.586 | +0.024 (-0.006 to +0.056) | -0.076 (-0.104 to -0.048) |
+  | Product overviews of the categories the LLM chose | 0.648 | +0.086 (+0.046 to +0.129) | -0.014 (-0.044 to +0.017) |
+  | The documents the LLM chose to read | 0.663 | +0.101 (+0.068 to +0.133) | - |
+
+  Most of the gain comes from one LLM decision: **which product categories the customer's case involves**. Reading
+  those categories' overviews gives 0.648, about 85% of the full gain; the LLM's individual reading choices add
+  +0.014 beyond that, not distinguishable from zero. Rules cannot make that call (+0.022, not significant), and the
+  LLM's search queries add little once dense backfill is there. Per token, the LLM's picks are more precise: with
+  the same 3,671 tokens and no backfill they reach recall 0.383 against 0.279 for dense (+0.104, 95% CI +0.050 to
+  +0.154).
+- **Next:** a single LLM call that names the product categories, then their overviews and dense backfill, which
+  should keep most of the gain without a 16-step loop. Not run yet.
 
 ### Related work
 

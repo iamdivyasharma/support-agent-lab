@@ -87,7 +87,7 @@ def main() -> None:
         return out
 
     systems = {
-        "baseline: dense single-shot": {t: fill([], ranked[t], tok) for t in ids},
+        f"baseline: {a.retriever} single-shot": {t: fill([], ranked[t], tok) for t in ids},
         "rule catalog + backfill (no LLM)": {t: fill(cat.overviews(cat.category_of(ranked[t])), ranked[t], tok) for t in ids},
         "LLM categories + backfill": {t: fill(llm_cats(t), ranked[t], tok) for t in ids},
         "LLM search hits + backfill": {t: fill(hits.get(t, []), ranked[t], tok) for t in ids},
@@ -102,7 +102,7 @@ def main() -> None:
 
     R = {k: rec(v) for k, v in systems.items()}
     A = {k: allf(v) for k, v in systems.items()}
-    base, full = "baseline: dense single-shot", "LLM reads + backfill"
+    base, full = f"baseline: {a.retriever} single-shot", "LLM reads + backfill"
     rows = []
     for k in systems:
         row = {"system": k, "recall": st.mean(R[k].values()), "all_found": st.mean(A[k].values())}
@@ -117,7 +117,7 @@ def main() -> None:
             row["mcnemar_p"] = float(binomtest(b, b + c, 0.5).pvalue) if b + c else 1.0
         rows.append(row)
 
-    # Precision check: the LLM's reads alone vs dense retrieval given the same tokens for each task
+    # Precision check: the LLM's reads alone vs the retriever given the same tokens for each task
     used = {t: sum(tok[d] for d in traces[t]["read"] if d in tok) for t in ids}
     alone = {t: len(set(traces[t]["read"]) & gold[t]) / len(gold[t]) for t in ids}
     dense_eq = {t: len(set(fill([], ranked[t], tok, max(used[t], 1))) & gold[t]) / len(gold[t]) for t in ids}
@@ -125,7 +125,7 @@ def main() -> None:
 
     f = lambda g: f"{g['gain']:+.3f} ({g['ci'][0]:+.3f} to {g['ci'][1]:+.3f})"  # noqa: E731
     L = [f"# Where the search loop's gain comes from ({len(ids)} tasks, {BUDGET:,}-token budget, {a.retriever} backfill)", "",
-         "| Selection read first, then dense backfill | Recall within 16k | All required docs | Gain vs baseline (95% CI) | Gain vs LLM reads (95% CI) | All-found wins/losses vs baseline (McNemar p) |",
+         f"| Selection read first, then {a.retriever} backfill | Recall within 16k | All required docs | Gain vs baseline (95% CI) | Gain vs LLM reads (95% CI) | All-found wins/losses vs baseline (McNemar p) |",
          "| --- | --- | --- | --- | --- | --- |"]
     for r in rows:
         L.append(f"| {r['system']} | {r['recall']:.3f} | {r['all_found'] * 100:.0f}% | {f(r['vs_baseline']) if 'vs_baseline' in r else '-'} | "
@@ -134,7 +134,7 @@ def main() -> None:
     others = [r for r in rows if r["system"] not in (base, full)]
     beats_all = all(r["vs_llm_reads"]["ci"][1] < 0 for r in others)
     best = max(others, key=lambda r: r["recall"])
-    L += ["", f"Same tokens, no backfill: the LLM's reads alone reach recall {st.mean(alone.values()):.3f}; dense retrieval given the same tokens "
+    L += ["", f"Same tokens, no backfill: the LLM's reads alone reach recall {st.mean(alone.values()):.3f}; {a.retriever} retrieval given the same tokens "
           f"for each task (mean {st.mean(used.values()):,.0f}) reaches {st.mean(dense_eq.values()):.3f}; difference {eq_gain[0]:+.3f} "
           f"(95% CI {eq_gain[1]:+.3f} to {eq_gain[2]:+.3f}).", "",
           "Verdict: " + ("the LLM's reading choices drive the gain: every variant without them is significantly below 'LLM reads + backfill'."
