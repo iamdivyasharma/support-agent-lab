@@ -1,29 +1,29 @@
 # support-agent-lab
 
-**What does it take to run a reliable AI customer-support agent for a bank, and how cheaply?**
-This repo measures it: task success, speed, GPU memory and cost per conversation across models,
-quantization levels, serving engines (vLLM, TensorRT-LLM) and GPUs, on
-[τ³-bench](https://github.com/sierra-research/tau2-bench)'s banking domain: 698 policy and
-product documents, account tools, and 97 scenarios played by a simulated customer with a known
-correct outcome.
+**Can an AI support agent for a bank find the policies it needs, and does splitting it into specialist agents help?**
+Measured on [τ³-bench](https://github.com/sierra-research/tau2-bench)'s banking domain: 698 policy and product
+documents and 97 customer cases, each labelled with the documents it needs (about 10 per case).
 
-- [DESIGN.md](DESIGN.md): the system design: requirements, architecture, capacity plan,
-  release gate, failure modes.
-- [results/summary.md](results/summary.md): every measured run, scored the same way.
+**In plain words**
 
-## Status
+- **Finding the right documents is the hard part.** Plain dense retrieval finds 2.3x more of them than keyword
+  search (BM25); adding hybrid search, a reranker or LLM query rewriting made it worse.
+- **An LLM that searches step by step finds more:** recall 0.56 → 0.66 within the same reading budget, and most of
+  that gain comes from the LLM choosing the right product categories.
+- **Specialist agents help only if the router is good.** As a running multi-agent service (an MCP server for the
+  documents, four A2A specialist agents, an orchestrator), an LLM router beat one agent (0.686 vs 0.657); perfect
+  routing would reach 0.762. Routing, not the agents, is the lever.
+
+![Recall of each system, by configuration](results/rag/figures/multiagent.png)
 
 | Part | State |
 | --- | --- |
-| Experiment runner, GPU sampler, metrics (pass^k, tokens/s, $/conversation), report | Done, tested on real τ³-bench output |
-| Design document | v1 |
-| Retrieval evaluation: 5 retrievers, 97 tasks | Done (Colab T4) |
-| LLM-driven search loop vs dense baseline | Done (Kaggle 2x T4): +0.101 recall with dense backfill |
-| Ablation: which LLM decision carries the gain | Done: the LLM's choice of product categories carries most of it |
-| Baseline on Kaggle T4 x2 (Qwen2.5-7B AWQ) | Not published |
-| Model study: models x precisions x GPUs | Week 2 |
-| vLLM vs TensorRT-LLM, FP8 on an Ada GPU | Week 3 |
-| Adversarial scenarios, CI gate, small/large router | Week 4 |
+| Retrieval evaluation: 5 retrievers, 97 cases | Done (Colab T4) |
+| LLM search loop vs dense retrieval, with an ablation | Done (Kaggle 2x T4): +0.101 recall, 95% CI +0.069 to +0.132 |
+| Multi-agent system on MCP + A2A, evaluated end to end | Done (Colab A100): results and parity checks below; tests in CI |
+| End-to-end runner for full τ³-bench conversations (pass^k, GPU memory, cost per conversation) | Built and tested, not run at scale |
+
+[DESIGN.md](DESIGN.md) holds the original system design (requirements, capacity plan, failure modes).
 
 ## Retrieval (RAG) evaluation
 
@@ -172,8 +172,6 @@ GPU run: A100 40 GB, Qwen3-4B-Instruct-2507 on vLLM shared by every agent and th
 | **Multi-agent: LLM router + 4 LLM specialists** | **0.686** | **18%** | **+0.029 (+0.000 to +0.057)** | 9.1 s / 41.9 s | 42 |
 | Multi-agent, perfect routing (upper bound) | 0.762 | 28% | +0.105 (+0.070 to +0.143) | 6.7 s / 35.6 s | 55 |
 
-![Recall of each system, by configuration](results/rag/figures/multiagent.png)
-
 Which part does the work, across the three GPU configurations and the CPU check:
 
 | Configuration | Single agent | Multi-agent | Perfect routing | Router: recall / precision / exact set |
@@ -218,11 +216,7 @@ that they assumed unrestricted search, and that a limited search budget may make
 This repo works in that setting: small open models, a fixed token budget, and the retrieval layer scored on its own
 with the benchmark's document labels.
 
-## Results
-
-_Filled in by `python -m agentlab report` as runs complete._
-
-## How it works
+## End-to-end runner (built and tested, not run at scale)
 
 One YAML file describes one measured run: the agent model and where it is served, the fixed
 customer-simulator model, the domain and scenarios, and the hardware and its price.
