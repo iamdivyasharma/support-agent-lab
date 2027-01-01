@@ -43,6 +43,8 @@ every required policy. Runs on free Colab: `notebooks/colab_rag_eval.ipynb` (T4,
 | Hybrid + bge-reranker-v2-m3 | 0.238 | 0.576 | 0.473 | 4% | 6% / 12% | 2,648 |
 | Dense + LLM-rewritten queries (Qwen2.5-3B) | 0.125 | 0.404 | 0.343 | 3% | 5% / 10% | 51 |
 
+![Recall@10 and MRR by retriever](results/rag/figures/retrievers.png)
+
 **What the numbers say**
 - **Dense retrieval wins clearly:** 2.3x BM25's recall@10, and the first relevant policy is almost always at rank 1 (MRR 0.87).
 - **The three "standard upgrades" each made it worse here, and each for a visible reason.** Hybrid fusion only helps
@@ -79,6 +81,8 @@ It is scored on the documents it read, against the same answer key, and compared
 | Baseline: dense single-shot | 0.562 | 13% | 31.9 | - |
 | LLM search loop only | 0.383 | 5% | 9.3 | -0.179 (-0.237 to -0.124) |
 | **LLM search loop, then dense backfill** | **0.663** | **13%** | 33.3 | **+0.101 (+0.069 to +0.132)** |
+
+![Recall gain over the dense baseline for the search loop and each ablation, with 95% CIs](results/rag/figures/search_loop_gain.png)
 
 - **The combination beats the baseline on recall** (+0.101, an 18% relative gain, interval clear of zero): the
   agent's chosen documents go first, and dense retrieval fills the rest of the budget.
