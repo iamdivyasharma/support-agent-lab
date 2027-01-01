@@ -113,6 +113,86 @@ It is scored on the documents it read, against the same answer key, and compared
 - **Next:** a single LLM call that names the product categories, then their overviews and dense backfill, which
   should keep most of the gain without a 16-step loop. Not run yet.
 
+## Multi-agent system: MCP tools, A2A specialist agents, an orchestrator
+
+The retrieval work above, turned into a running multi-agent service on two open protocols: the knowledge base is an
+**MCP server** (Model Context Protocol, official Python SDK 2.x), each specialist is an **A2A agent** (Agent2Agent
+protocol 1.0, official `a2a-sdk`) with its own agent card, and an **orchestrator** discovers the agents from their cards,
+routes each case, calls the chosen specialists in parallel and merges what they found under one reading budget.
+The split follows the data: 59 of the 97 cases need policies from two or more product areas.
+
+```mermaid
+flowchart LR
+    C[Customer case] --> O[Orchestrator]
+    O -- "route: which areas?" --> M
+    O -- "A2A (JSON-RPC), in parallel" --> A1[Cards agent]
+    O --> A2[Personal accounts agent]
+    O --> A3[Business accounts agent]
+    O --> A4[Bank policies and payments agent]
+    A1 & A2 & A3 & A4 -- "MCP tools: search_policies,<br/>list_products, read_documents" --> M[(MCP server:<br/>698 policy documents)]
+    O -- "merge + backfill" --> R[Reading list within 16k tokens]
+```
+
+| Piece | File | What it does |
+| --- | --- | --- |
+| Knowledge base | `src/agentlab/serve/kb.py` | search (optionally within product areas), list products, read; bad input raises an error that names the fix |
+| MCP server | `src/agentlab/serve/mcp_server.py` | three tools with typed, structured output, two resources; stdio or Streamable HTTP |
+| Specialist agents | `specialists.py`, `agent.py`, `a2a_agent.py` | 4 specialists + a generalist baseline; rule policy (no LLM) or LLM policy (the search loop above, scoped); served over A2A |
+| Orchestrator | `src/agentlab/serve/orchestrator.py` | discovers agents from cards; rule router (one search, owners of the top hits) or LLM router (reads the cards); parallel dispatch; merge and backfill |
+| Evaluation | `scripts/multiagent_eval.py` | 4 systems on 97 cases over real HTTP, routing accuracy, MCP and A2A parity, bad-input checks, latency per layer |
+
+**Run it** (four terminals, or `notebooks/colab_multiagent_gpu.ipynb` for everything on one GPU):
+
+```bash
+pip install -e ".[rag,serve]"
+python -m agentlab.serve.mcp_server --tau2-data $TAU2 --retriever dense --transport http --port 8001
+python -m agentlab.serve.a2a_agent --specialist cards --port 9101        # and personal_accounts 9102, business_accounts 9103, bank_policies 9104
+python -m agentlab.serve.orchestrator --agents http://127.0.0.1:9101 http://127.0.0.1:9102 http://127.0.0.1:9103 http://127.0.0.1:9104 \
+    --case "I want a credit card with no annual fee and need to close my old savings account"
+```
+
+Add `--policy llm --llm-url http://127.0.0.1:8000` to the agents (and `--router llm` to the orchestrator) for LLM agents
+on any OpenAI-compatible server (vLLM, Ollama). The MCP server also works in Claude Desktop or an IDE over stdio:
+
+```json
+{"mcpServers": {"banking-policies": {"command": "python",
+  "args": ["-m", "agentlab.serve.mcp_server", "--tau2-data", "/path/to/tau2-bench/data"]}}}
+```
+
+### Evaluation
+
+First run: CPU, BM25 retriever, rule-based agents and router, all 97 cases, every call over HTTP
+([`results/serve/multiagent_eval_bm25_rules_rules.md`](results/serve/multiagent_eval_bm25_rules_rules.md)):
+
+| System (16k-token reading budget) | Recall of required docs | Gain vs single agent (95% CI) |
+| --- | --- | --- |
+| Single-shot retrieval (no agent) | 0.239 | -0.082 (-0.125 to -0.047) |
+| Single generalist agent | 0.321 | - |
+| Multi-agent: orchestrator + 4 specialists | 0.255 | -0.067 (-0.105 to -0.032) |
+| **Multi-agent with perfect routing** (routing from the answer key) | **0.460** | **+0.139 (+0.099 to +0.179)** |
+
+![Recall of each system, by configuration](results/rag/figures/multiagent.png)
+
+- **Specialists are worth it, if the routing is right.** With the answer key's routing, four narrow agents beat one
+  generalist by 0.139 recall. With the rule router they lose: it called 2.69 agents per case where 1.64 were needed
+  (routing recall 0.93, precision 0.56), so the reading budget was spread over areas the case did not need.
+  The router, not the agents, is what the multi-agent design depends on.
+- **The protocols change nothing:** 497 of 497 MCP searches, listings and reads were identical to direct calls, and all
+  97 cases gave exactly the in-process agents' reading list through A2A.
+- **Bad input is answered, not guessed:** 9 of 9 malformed tool calls (empty query, unknown area or document, too many
+  ids, a string for a number) returned an error that names the problem, which an LLM agent can correct.
+- **Parallel calls:** the specialists' combined work took 2.5x longer than the orchestrator's wait for them.
+- Latency in this run is not representative: all six servers shared one Python process on a CPU. The GPU run measures
+  it properly.
+- **GPU run (dense retriever, Qwen3-4B agents, LLM router that reads the agent cards): pending**
+  (`notebooks/colab_multiagent_gpu.ipynb`). It tests whether an LLM router closes the gap to perfect routing.
+
+Three bugs the tests and the live runs caught, each the kind that reaches production: an MCP session opened in one async
+task and closed in another (the library refuses; fixed by one session per unit of work); a client reusing an HTTP
+connection the agent's server had already closed as idle (fixed by expiring idle connections first, plus one retry,
+safe because research is read-only); and an async HTTP client shared across event loops. Tests:
+`tests/test_serve.py` (CPU, in CI), including the A2A + MCP path over real HTTP against the in-process result.
+
 ### Related work
 
 [τ-Knowledge (Sierra, arXiv 2603.04370)](https://arxiv.org/abs/2603.04370) introduced this banking domain and evaluated
@@ -159,9 +239,11 @@ src/agentlab/
   gpu.py       nvidia-smi sampler: peak memory, utilisation, power per GPU
   metrics.py   pass^k, turns, tool calls, tokens, decode tokens/s, $ per conversation
   report.py    comparison table and accuracy-vs-cost chart
-scripts/       serve_vllm.sh, serve_trtllm.sh
+  rag/         retrieval evaluation, strategies, the LLM search loop
+  serve/       kb.py, mcp_server.py, specialists.py, agent.py, a2a_agent.py, orchestrator.py (multi-agent system)
+scripts/       rag_eval.py, llm_search_loop.py, search_loop_ablation.py, multiagent_eval.py, make_figures.py, serve_vllm.sh
 configs/       smoke, laptop and Kaggle templates
-notebooks/     Kaggle T4 baseline
+notebooks/     Kaggle T4 baseline, search-loop runs, Colab GPU multi-agent run
 ```
 
 ## License

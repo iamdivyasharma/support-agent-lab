@@ -1,0 +1,265 @@
+{
+ "settings": {
+  "tau2_data": "/tmp/tau2/data",
+  "retriever": "bm25",
+  "embedder": "Qwen/Qwen3-Embedding-0.6B",
+  "policy": "rules",
+  "router": "rules",
+  "llm_url": "http://127.0.0.1:8000",
+  "llm_model": "Qwen/Qwen3-4B-Instruct-2507",
+  "budget": 16000,
+  "concurrency": 8,
+  "limit": 0,
+  "port": 8801,
+  "out": "results/serve",
+  "tasks": 97
+ },
+ "discovery_seconds": 0.10027075199991486,
+ "cards": {
+  "cards": {
+   "name": "Cards specialist",
+   "categories": [
+    "credit_cards",
+    "business_credit_cards"
+   ]
+  },
+  "personal_accounts": {
+   "name": "Personal accounts specialist",
+   "categories": [
+    "checking_accounts",
+    "savings_accounts"
+   ]
+  },
+  "business_accounts": {
+   "name": "Business accounts specialist",
+   "categories": [
+    "business_checking_accounts",
+    "business_savings_accounts"
+   ]
+  },
+  "bank_policies": {
+   "name": "Bank policies and payments specialist",
+   "categories": [
+    "bank_accounts",
+    "customer_support",
+    "everyone_pay",
+    "buy_now_pay_later",
+    "personal_subscriptions"
+   ]
+  },
+  "generalist": {
+   "name": "Generalist policy researcher",
+   "categories": [
+    "business_checking_accounts",
+    "business_credit_cards",
+    "business_savings_accounts",
+    "personal_subscriptions",
+    "buy_now_pay_later",
+    "checking_accounts",
+    "customer_support",
+    "savings_accounts",
+    "bank_accounts",
+    "credit_cards",
+    "everyone_pay"
+   ]
+  }
+ },
+ "mcp_parity": {
+  "identical": 497,
+  "checked": 497
+ },
+ "robustness": [
+  {
+   "tool": "search_policies",
+   "args": {
+    "query": ""
+   },
+   "error": true,
+   "helpful": true,
+   "message": "Error executing tool search_policies: query is empty: describe what the customer needs, e.g. 'gold card annual fee'"
+  },
+  {
+   "tool": "search_policies",
+   "args": {
+    "query": "fee",
+    "k": 0
+   },
+   "error": true,
+   "helpful": true,
+   "message": "Error executing tool search_policies: k must be between 1 and 100, got 0"
+  },
+  {
+   "tool": "search_policies",
+   "args": {
+    "query": "fee",
+    "k": 1000
+   },
+   "error": true,
+   "helpful": true,
+   "message": "Error executing tool search_policies: k must be between 1 and 100, got 1000"
+  },
+  {
+   "tool": "search_policies",
+   "args": {
+    "query": "fee",
+    "categories": [
+     "cars"
+    ]
+   },
+   "error": true,
+   "helpful": true,
+   "message": "Error executing tool search_policies: unknown categories: cars; valid: business_checking_accounts, business_credit_cards, business_savings_accounts, personal_su"
+  },
+  {
+   "tool": "search_policies",
+   "args": {
+    "query": "fee",
+    "k": "many"
+   },
+   "error": true,
+   "helpful": true,
+   "message": "Error executing tool search_policies: 1 validation error for search_policiesArguments\nk\n  Input should be a valid integer, unable to parse string as an integer "
+  },
+  {
+   "tool": "list_products",
+   "args": {
+    "category": "cars"
+   },
+   "error": true,
+   "helpful": true,
+   "message": "Error executing tool list_products: unknown category 'cars'; valid categories: business_checking_accounts, business_credit_cards, business_savings_accounts, per"
+  },
+  {
+   "tool": "read_documents",
+   "args": {
+    "ids": []
+   },
+   "error": true,
+   "helpful": true,
+   "message": "Error executing tool read_documents: ids is empty: pass document ids returned by search or list_products"
+  },
+  {
+   "tool": "read_documents",
+   "args": {
+    "ids": [
+     "doc_x",
+     "doc_x",
+     "doc_x",
+     "doc_x",
+     "doc_x",
+     "doc_x",
+     "doc_x",
+     "doc_x",
+     "doc_x"
+    ]
+   },
+   "error": true,
+   "helpful": true,
+   "message": "Error executing tool read_documents: read at most 8 documents per call, got 9"
+  },
+  {
+   "tool": "read_documents",
+   "args": {
+    "ids": [
+     "doc_nope"
+    ]
+   },
+   "error": true,
+   "helpful": true,
+   "message": "Error executing tool read_documents: unknown document ids: doc_nope; use ids exactly as search returned them"
+  }
+ ],
+ "a2a_parity": {
+  "identical": 97,
+  "checked": 97
+ },
+ "routing": {
+  "recall": 0.929553264604811,
+  "precision": 0.5567010309278351,
+  "exact": 0.09278350515463918,
+  "agents_called": 2.6907216494845363,
+  "agents_needed": 1.6391752577319587
+ },
+ "mcp_tool_latency": {
+  "search_policies": {
+   "p50_ms": 1485.4762539998774,
+   "p95_ms": 3641.2261220000346,
+   "p99_ms": 4552.702407999959,
+   "n": 904
+  },
+  "list_products": {
+   "p50_ms": 22.882603999960338,
+   "p95_ms": 51.85058899996875,
+   "p99_ms": 87.58701200008545,
+   "n": 517
+  },
+  "read_documents": {
+   "p50_ms": 20.83622500003912,
+   "p95_ms": 48.73114700001224,
+   "p99_ms": 63.44929099998353,
+   "n": 1359
+  }
+ },
+ "summary": {
+  "single_shot": {
+   "recall": 0.23893404338424412,
+   "all_found": 0.061855670103092786,
+   "recall_vs_single_agent": {
+    "gain": -0.08249665629250094,
+    "ci_low": -0.12487941731646744,
+    "ci_high": -0.046713257958676785
+   }
+  },
+  "single_agent": {
+   "recall": 0.32143069967674504,
+   "all_found": 0.08247422680412371,
+   "docs": 25.95876288659794,
+   "backfilled": 0,
+   "latency_total": {
+    "p50_ms": 2073.474711000017,
+    "p95_ms": 4321.216620999962,
+    "p99_ms": 5011.8401720000065,
+    "n": 97
+   },
+   "cases_per_minute": 198.05129959635497
+  },
+  "multi_agent": {
+   "recall": 0.2546204012038586,
+   "all_found": 0.05154639175257732,
+   "docs": 29.97938144329897,
+   "backfilled": 0.30927835051546393,
+   "latency_total": {
+    "p50_ms": 5191.55677699996,
+    "p95_ms": 10500.579443000106,
+    "p99_ms": 10994.548381999948,
+    "n": 97
+   },
+   "cases_per_minute": 80.53402113622028,
+   "parallel_speedup": 2.4610755313850907,
+   "recall_vs_single_agent": {
+    "gain": -0.06681029847288644,
+    "ci_low": -0.10509648187148107,
+    "ci_high": -0.032354741646736795
+   }
+  },
+  "multi_oracle": {
+   "recall": 0.46004756068473346,
+   "all_found": 0.1134020618556701,
+   "docs": 31.185567010309278,
+   "backfilled": 0.18556701030927836,
+   "latency_total": {
+    "p50_ms": 3220.026817999951,
+    "p95_ms": 6758.655458000021,
+    "p99_ms": 8431.253678000076,
+    "n": 97
+   },
+   "cases_per_minute": 134.85334748648575,
+   "parallel_speedup": 1.757402571707327,
+   "recall_vs_single_agent": {
+    "gain": 0.13861686100798842,
+    "ci_low": 0.09888067479164225,
+    "ci_high": 0.1787158356399787
+   }
+  }
+ }
+}

@@ -9,7 +9,7 @@ from pathlib import Path
 import matplotlib
 
 matplotlib.use("Agg")
-import matplotlib.pyplot as plt  # noqa: E402
+import matplotlib.pyplot as plt
 
 BLUE, GRAY, INK, INK2, GRID = "#257de0", "#b4b4b4", "#191919", "#666666", "#e6e6e6"
 R = Path("results/rag")
@@ -56,7 +56,7 @@ def gains():
             ("LLM-chosen category overviews + backfill", abl["LLM categories + backfill"]["vs_baseline"]["gain"], abl["LLM categories + backfill"]["vs_baseline"]["ci"]),
             ("LLM search loop + dense backfill", base["LLM search loop + dense backfill"]["recall_gain"], base["LLM search loop + dense backfill"]["recall_gain_95ci"])]
     fig, ax = plt.subplots(figsize=(10, 3.8))
-    for i, (name, g, (lo, hi)) in enumerate(rows):
+    for i, (_name, g, (lo, hi)) in enumerate(rows):
         color = BLUE if lo > 0 else GRAY
         ax.plot([lo, hi], [i, i], color=color, linewidth=2)
         ax.plot(g, i, "o", color=color, markersize=9, markeredgecolor="white", markeredgewidth=2)
@@ -72,7 +72,38 @@ def gains():
     fig.savefig(OUT / "search_loop_gain.png", dpi=150)
 
 
+def multiagent():
+    """Recall of each system in every multi-agent configuration that has results."""
+    runs = sorted(Path("results/serve").glob("multiagent_eval_*.json"))
+    if not runs:
+        return
+    names = [("single_shot", "Single-shot retrieval"), ("single_agent", "Single generalist agent"),
+             ("multi_agent", "Multi-agent (orchestrator + specialists)"), ("multi_oracle", "Multi-agent, perfect routing")]
+    labels = {"bm25_rules_rules": "BM25, rule agents (CPU)", "dense_rules_rules": "Dense, rule agents",
+              "dense_llm_rules": "Dense, LLM agents, rule router", "dense_llm_llm": "Dense, LLM agents, LLM router"}
+    colors = ["#b4b4b4", "#f47230", "#00b894", "#257de0"]
+    data = [(p.stem.removeprefix("multiagent_eval_"), json.loads(p.read_text())["summary"]) for p in runs]
+    fig, ax = plt.subplots(figsize=(10, 1.2 + 0.9 * len(names) * max(1, len(data)) / 2))
+    h = 0.8 / len(data)
+    for j, (tag, summ) in enumerate(data):
+        ys = [i + (j - (len(data) - 1) / 2) * h for i in range(len(names))]
+        vals = [summ[k]["recall"] for k, _ in names]
+        ax.barh(ys, vals, height=h * 0.9, color=colors[j % len(colors)], label=labels.get(tag, tag))
+        for y, v in zip(ys, vals, strict=True):
+            ax.text(v + 0.005, y, f"{v:.3f}", va="center", color=INK, fontsize=8)
+    ax.set_yticks(range(len(names)), [n for _, n in names])
+    ax.invert_yaxis()
+    ax.set_xlim(0, 1)
+    ax.set_xlabel("recall of required policies within a 16k-token reading budget (97 cases)", color=INK2)
+    style(ax)
+    ax.legend(frameon=False, loc="lower right", fontsize=8)
+    fig.suptitle("Multi-agent system over MCP + A2A vs a single agent", color=INK, fontsize=12, x=0.01, ha="left")
+    fig.tight_layout()
+    fig.savefig(OUT / "multiagent.png", dpi=150)
+
+
 if __name__ == "__main__":
     OUT.mkdir(parents=True, exist_ok=True)
     retrievers()
     gains()
+    multiagent()
