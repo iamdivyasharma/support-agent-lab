@@ -81,14 +81,16 @@ def multiagent():
              ("multi_agent", "Multi-agent (orchestrator + specialists)"), ("multi_oracle", "Multi-agent, perfect routing")]
     labels = {"bm25_rules_rules": "BM25, rule agents (CPU)", "dense_rules_rules": "Dense, rule agents",
               "dense_llm_rules": "Dense, LLM agents, rule router", "dense_llm_llm": "Dense, LLM agents, LLM router"}
-    colors = ["#b4b4b4", "#f47230", "#00b894", "#257de0"]
+    order = ["dense_llm_llm", "dense_llm_rules", "dense_rules_rules", "bm25_rules_rules"]
+    color = {"dense_llm_llm": "#257de0", "dense_llm_rules": "#00b894", "dense_rules_rules": "#f47230", "bm25_rules_rules": "#b4b4b4"}
     data = [(p.stem.removeprefix("multiagent_eval_"), json.loads(p.read_text())["summary"]) for p in runs]
-    fig, ax = plt.subplots(figsize=(10, 1.2 + 0.9 * len(names) * max(1, len(data)) / 2))
+    data.sort(key=lambda d: order.index(d[0]) if d[0] in order else 99)
+    fig, ax = plt.subplots(figsize=(10, 1.6 + 0.55 * len(names) * max(1, len(data)) / 2))
     h = 0.8 / len(data)
     for j, (tag, summ) in enumerate(data):
         ys = [i + (j - (len(data) - 1) / 2) * h for i in range(len(names))]
         vals = [summ[k]["recall"] for k, _ in names]
-        ax.barh(ys, vals, height=h * 0.9, color=colors[j % len(colors)], label=labels.get(tag, tag))
+        ax.barh(ys, vals, height=h * 0.9, color=color.get(tag, "#b4b4b4"), label=labels.get(tag, tag))
         for y, v in zip(ys, vals, strict=True):
             ax.text(v + 0.005, y, f"{v:.3f}", va="center", color=INK, fontsize=8)
     ax.set_yticks(range(len(names)), [n for _, n in names])
@@ -96,8 +98,9 @@ def multiagent():
     ax.set_xlim(0, 1)
     ax.set_xlabel("recall of required policies within a 16k-token reading budget (97 cases)", color=INK2)
     style(ax)
-    ax.legend(frameon=False, loc="lower right", fontsize=8)
-    fig.suptitle("Multi-agent system over MCP + A2A vs a single agent", color=INK, fontsize=12, x=0.01, ha="left")
+    ax.legend(frameon=False, loc="lower center", bbox_to_anchor=(0.4, 1.0), ncol=2, fontsize=8)
+    fig.suptitle("Multi-agent system over MCP + A2A vs a single agent (blue: the main system)", color=INK, fontsize=12,
+                 x=0.01, ha="left")
     fig.tight_layout()
     fig.savefig(OUT / "multiagent.png", dpi=150)
 

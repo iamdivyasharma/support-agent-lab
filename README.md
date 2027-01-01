@@ -161,31 +161,47 @@ on any OpenAI-compatible server (vLLM, Ollama). The MCP server also works in Cla
 
 ### Evaluation
 
-First run: CPU, BM25 retriever, rule-based agents and router, all 97 cases, every call over HTTP
-([`results/serve/multiagent_eval_bm25_rules_rules.md`](results/serve/multiagent_eval_bm25_rules_rules.md)):
+GPU run: A100 40 GB, Qwen3-4B-Instruct-2507 on vLLM shared by every agent and the router, dense retriever
+(Qwen3-Embedding-0.6B), all 97 cases, 16k-token reading budget, 8 cases at a time, every call over real HTTP
+([`results/serve/`](results/serve/)). The main system is LLM agents with an LLM router that reads the agent cards:
 
-| System (16k-token reading budget) | Recall of required docs | Gain vs single agent (95% CI) |
-| --- | --- | --- |
-| Single-shot retrieval (no agent) | 0.239 | -0.082 (-0.125 to -0.047) |
-| Single generalist agent | 0.321 | - |
-| Multi-agent: orchestrator + 4 specialists | 0.255 | -0.067 (-0.105 to -0.032) |
-| **Multi-agent with perfect routing** (routing from the answer key) | **0.460** | **+0.139 (+0.099 to +0.179)** |
+| System | Recall of required docs | All required found | Gain vs single agent (95% CI) | Latency P50 / P99 per case | Cases per minute |
+| --- | --- | --- | --- | --- | --- |
+| Single-shot dense retrieval (no agent) | 0.576 | 14% | -0.081 (-0.113 to -0.050) | - | - |
+| Single generalist LLM agent | 0.657 | 14% | - | 5.3 s / 13.5 s | 80 |
+| **Multi-agent: LLM router + 4 LLM specialists** | **0.686** | **18%** | **+0.029 (+0.000 to +0.057)** | 9.1 s / 41.9 s | 42 |
+| Multi-agent, perfect routing (upper bound) | 0.762 | 28% | +0.105 (+0.070 to +0.143) | 6.7 s / 35.6 s | 55 |
 
 ![Recall of each system, by configuration](results/rag/figures/multiagent.png)
 
-- **Specialists are worth it, if the routing is right.** With the answer key's routing, four narrow agents beat one
-  generalist by 0.139 recall. With the rule router they lose: it called 2.69 agents per case where 1.64 were needed
-  (routing recall 0.93, precision 0.56), so the reading budget was spread over areas the case did not need.
-  The router, not the agents, is what the multi-agent design depends on.
-- **The protocols change nothing:** 497 of 497 MCP searches, listings and reads were identical to direct calls, and all
-  97 cases gave exactly the in-process agents' reading list through A2A.
-- **Bad input is answered, not guessed:** 9 of 9 malformed tool calls (empty query, unknown area or document, too many
-  ids, a string for a number) returned an error that names the problem, which an LLM agent can correct.
-- **Parallel calls:** the specialists' combined work took 2.5x longer than the orchestrator's wait for them.
-- Latency in this run is not representative: all six servers shared one Python process on a CPU. The GPU run measures
-  it properly.
-- **GPU run (dense retriever, Qwen3-4B agents, LLM router that reads the agent cards): pending**
-  (`notebooks/colab_multiagent_gpu.ipynb`). It tests whether an LLM router closes the gap to perfect routing.
+Which part does the work, across the three GPU configurations and the CPU check:
+
+| Configuration | Single agent | Multi-agent | Perfect routing | Router: recall / precision / exact set |
+| --- | --- | --- | --- | --- |
+| Dense, rule agents, rule router | 0.592 | 0.589 | 0.715 | 0.87 / 0.71 / 27% |
+| Dense, LLM agents, rule router | 0.668 | 0.650 | 0.761 | 0.87 / 0.71 / 27% |
+| **Dense, LLM agents, LLM router** | **0.657** | **0.686** | **0.762** | **0.96 / 0.73 / 40%** |
+| BM25, rule agents, rule router (CPU) | 0.321 | 0.255 | 0.460 | 0.93 / 0.56 / 9% |
+
+What it shows:
+- **The multi-agent system beats a single agent only with the LLM router**, and only just: +0.029 recall, a 95% interval
+  whose lower end touches zero. With the rule router the specialists tie or lose. The LLM router reads the agent
+  cards, finds the needed specialists more often (recall 0.96 vs 0.87, exact set 40% vs 27%) and calls fewer extra
+  ones (2.10 agents per case vs 1.64 needed); against the rule router, with the same LLM agents, it gains +0.036
+  (-0.003 to +0.075).
+- **Routing is where the headroom is.** With perfect routing the same specialists reach 0.762, +0.105 over one agent
+  in every GPU configuration. Better routing, not better agents, is the next step.
+- **It costs time.** The multi-agent system answers in 9.1 s at the median against 5.3 s for one agent, and handles
+  half as many cases per minute: the specialists run in parallel (1.8x less waiting than running them one after
+  another), but the router's LLM call comes first and the slowest specialist sets the pace.
+- **The LLM matters more than the architecture:** an LLM single agent beats a rule-based one by +0.065 (+0.032 to
+  +0.096), more than the multi-agent design adds on top.
+- **Consistency with the offline study:** the single LLM agent here (0.657, served through vLLM, A2A and MCP) lands
+  within 0.006 of the offline LLM search loop with dense backfill (0.663, section above).
+- **The protocols change nothing and fail safely:** 497 of 497 MCP calls identical to direct calls; all 97 cases
+  identical through A2A to the in-process agents (rule policy, where the agents are deterministic); 9 of 9 malformed
+  tool calls answered with an error that names the problem. MCP tool latency on the GPU run: search 146 ms P50
+  (1.2 s P99 under load), list products 14 ms, read 8 ms; discovering 5 agent cards took 184 ms.
 
 Three bugs the tests and the live runs caught, each the kind that reaches production: an MCP session opened in one async
 task and closed in another (the library refuses; fixed by one session per unit of work); a client reusing an HTTP
