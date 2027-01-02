@@ -1,4 +1,4 @@
-# Kaggle T4 x2: the user simulator is served on GPU 0 (port 8001), the agent under test on GPU 1 (port 8000).
+# 2x T4: the user simulator is served on GPU 0 (port 8001), the agent under test on GPU 1 (port 8000).
 # Copy and change the agent model / precision for each cell of the model study.
 name: t4-AGENT-PRECISION
 domain: banking_knowledge

@@ -18,9 +18,9 @@ documents and 97 customer cases, each labelled with the documents it needs (abou
 
 | Part | State |
 | --- | --- |
-| Retrieval evaluation: 5 retrievers, 97 cases | Done (Colab T4) |
-| LLM search loop vs dense retrieval, with an ablation | Done (Kaggle 2x T4): +0.101 recall, 95% CI +0.069 to +0.132 |
-| Multi-agent system on MCP + A2A, evaluated end to end | Done (Colab A100): results and parity checks below; tests in CI |
+| Retrieval evaluation: 5 retrievers, 97 cases | Done (NVIDIA T4) |
+| LLM search loop vs dense retrieval, with an ablation | Done (2x NVIDIA T4): +0.101 recall, 95% CI +0.069 to +0.132 |
+| Multi-agent system on MCP + A2A, evaluated end to end | Done (NVIDIA A100): results and parity checks below; tests in CI |
 | End-to-end runner for full τ³-bench conversations (pass^k, GPU memory, cost per conversation) | Built and tested, not run at scale |
 
 [DESIGN.md](DESIGN.md) holds the original system design (requirements, capacity plan, failure modes).
@@ -31,7 +31,7 @@ The agent answers from 698 policy documents, and each of the 97 tasks lists the 
 (9.8 on average: the mean length of each task's `required_documents` list in tau2-bench at commit `9daa383`, Dec 18 2026; the τ-Knowledge paper reports 18.6 per task, so it counts differently or used an earlier task set). `scripts/rag_eval.py` uses those lists as labels to compare retrievers (BM25,
 Qwen3-Embedding, hybrid RRF, cross-encoder reranking) and query styles (full situation, request only,
 LLM-rewritten search queries), and measures how many tokens of context it takes before the agent has
-every required policy. Runs on free Colab: `notebooks/colab_rag_eval.ipynb` (T4, fp16 models).
+every required policy. Runs on one T4: `notebooks/rag_eval.ipynb` (T4, fp16 models).
 
 **Results** (97 tasks, labels from the benchmark; full table in [`results/rag/rag_eval.md`](results/rag/rag_eval.md)):
 
@@ -71,7 +71,7 @@ every required policy. Runs on free Colab: `notebooks/colab_rag_eval.ipynb` (T4,
 
 A small LLM (Qwen3-4B-Instruct-2507) gets the customer's request and three tools (`search`, `list_products`, `read`),
 and decides what to look up and which documents to read, up to the same 16,000-token reading budget
-(`src/agentlab/rag/search_loop.py`, `scripts/llm_search_loop.py`, notebook `notebooks/kaggle_search_loop_vs_baseline.ipynb`).
+(`src/agentlab/rag/search_loop.py`, `scripts/llm_search_loop.py`, notebook `notebooks/search_loop_vs_baseline.ipynb`).
 It is scored on the documents it read, against the same answer key, and compared per task with the published baseline
 (paired bootstrap for recall, exact McNemar test for all-required-found). Full tables:
 [`results/rag/search_loop_vs_baseline.md`](results/rag/search_loop_vs_baseline.md), traces in `results/rag/search_loop_traces.json`.
@@ -90,7 +90,7 @@ It is scored on the documents it read, against the same answer key, and compared
   read 1,522 tokens on a 5-task check; telling the agent its budget, pushing back once on an early `done` and allowing
   16 steps raised that, but every task still ended with the agent's own `done`.
 - **All-required-found did not move** (13%, 2 wins and 2 losses). The hardest metric still needs other fixes.
-- **Cost:** 43.9 minutes for 97 tasks on Kaggle's 2x T4 (model split across both), about 27 seconds of 4B-model
+- **Cost:** 43.9 minutes for 97 tasks on 2x T4 (model split across both), about 27 seconds of 4B-model
   compute per task, against milliseconds for dense retrieval alone.
 - **Where the gain comes from (ablation, [`results/rag/search_loop_ablation.md`](results/rag/search_loop_ablation.md)).**
   `scripts/search_loop_ablation.py` replays the saved traces with each LLM decision removed in turn, same budget and
@@ -141,7 +141,7 @@ flowchart LR
 | Orchestrator | `src/agentlab/serve/orchestrator.py` | discovers agents from cards; rule router (one search, owners of the top hits) or LLM router (reads the cards); parallel dispatch; merge and backfill |
 | Evaluation | `scripts/multiagent_eval.py` | 4 systems on 97 cases over real HTTP, routing accuracy, MCP and A2A parity, bad-input checks, latency per layer |
 
-**Run it** (four terminals, or `notebooks/colab_multiagent_gpu.ipynb` for everything on one GPU):
+**Run it** (four terminals, or `notebooks/multiagent_gpu.ipynb` for everything on one GPU):
 
 ```bash
 pip install -e ".[rag,serve]"
@@ -233,7 +233,7 @@ during the run, and saves the results with the configuration that produced them.
 use τ³-bench's own success definition; cost per conversation is GPU price x run time /
 conversations.
 
-**On a GPU:** open `notebooks/kaggle_t4_baseline.ipynb` on Kaggle (GPU T4 x2, Internet on) and
+**On a GPU:** open `notebooks/t4_baseline.ipynb` on a machine with 2x T4 (internet on) and
 use Save & Run All. It serves the customer simulator on one GPU and the agent on the other with
 vLLM, then runs 10 and 40 banking scenarios.
 
@@ -252,8 +252,8 @@ src/agentlab/
   rag/         retrieval evaluation, strategies, the LLM search loop
   serve/       kb.py, mcp_server.py, specialists.py, agent.py, a2a_agent.py, orchestrator.py (multi-agent system)
 scripts/       rag_eval.py, llm_search_loop.py, search_loop_ablation.py, multiagent_eval.py, make_figures.py, serve_vllm.sh
-configs/       smoke, laptop and Kaggle templates
-notebooks/     Kaggle T4 baseline, search-loop runs, Colab GPU multi-agent run
+configs/       smoke, laptop and 2x T4 templates
+notebooks/     T4 baseline, search-loop runs, GPU multi-agent run
 ```
 
 ## License

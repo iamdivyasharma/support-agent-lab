@@ -134,7 +134,7 @@ Results: [results/summary.md](results/summary.md) (filled by `python -m agentlab
 
 | Week | Deliverable |
 | --- | --- |
-| 1 | This document; experiment runner, GPU sampler, metrics and report (done); baseline on Kaggle T4 |
+| 1 | This document; experiment runner, GPU sampler, metrics and report (done); baseline on T4 |
 | 2 | Model study on T4 and A100: models x precisions |
 | 3 | vLLM vs TensorRT-LLM on an Ada GPU (FP8); capacity and cost filled in from measurements |
 | 4 | Adversarial scenarios + CI gate; router (small/large cascade); prefix-caching measurement |
