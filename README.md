@@ -121,17 +121,7 @@ protocol 1.0, official `a2a-sdk`) with its own agent card, and an **orchestrator
 routes each case, calls the chosen specialists in parallel and merges what they found under one reading budget.
 The split follows the data: 59 of the 97 cases need policies from two or more product areas.
 
-```mermaid
-flowchart LR
-    C[Customer case] --> O[Orchestrator]
-    O -- "route: which areas?" --> M
-    O -- "A2A (JSON-RPC), in parallel" --> A1[Cards agent]
-    O --> A2[Personal accounts agent]
-    O --> A3[Business accounts agent]
-    O --> A4[Bank policies and payments agent]
-    A1 & A2 & A3 & A4 -- "MCP tools: search_policies,<br/>list_products, read_documents" --> M[(MCP server:<br/>698 policy documents)]
-    O -- "merge + backfill" --> R[Reading list within 16k tokens]
-```
+![multiagent architecture](results/rag/figures/multiagent_architecture.png)
 
 | Piece | File | What it does |
 | --- | --- | --- |
